@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>WildSkunkSim</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'Press Start 2P';background:#000;overflow:hidden}
+#menu{height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;color:white;background:linear-gradient(#1e3c72,#2a5298)}
+button{padding:16px 28px;border:4px solid white;background:#00eaff}
+footer{position:absolute;bottom:10px;font-size:10px;opacity:.6}
+
+canvas{display:none}
+
+/* HUD */
+#hud{position:absolute;top:10px;left:10px;color:white;font-size:10px;display:none}
+.bar{width:120px;height:12px;border:2px solid white;background:#222;margin-bottom:6px}
+.fill{height:100%;background:lime;width:100%}
+
+/* Joystick */
+.joy{position:absolute;width:110px;height:110px;border-radius:50%;border:2px solid rgba(255,255,255,.3)}
+.knob{width:46px;height:46px;border-radius:50%;background:#00eaff;position:absolute;left:32px;top:32px}
+#move{bottom:20px;left:20px}
+#attack{bottom:20px;right:20px}
+#attack .knob{background:lime}
+</style>
+</head>
+
+<body>
+
+<div id="menu">
+<h1>WildSkunkSim<br>(Beta for L)</h1>
+<button onclick="start()">JOUER</button>
+<footer>a MR production</footer>
+</div>
+
+<canvas id="c"></canvas>
+
+<div id="hud">
+PV<div class="bar"><div id="hp" class="fill"></div></div>
+XP<div class="bar"><div id="xp" class="fill" style="background:cyan"></div></div>
+LVL <span id="lvl">1</span>
+</div>
+
+<div id="move" class="joy"><div class="knob"></div></div>
+<div id="attack" class="joy"><div class="knob"></div></div>
+
+<script>
+const canvas=c;const ctx=c.getContext("2d");
+canvas.width=innerWidth;canvas.height=innerHeight;
+
+let level=1, lastShot=0;
+
+const player={x:300,y:300,dx:0,dy:0,dirX:1,dirY:0,hp:100,xp:0,speed:1.6}
+const enemies=[], shots=[];
+
+function start(){
+menu.style.display="none";
+canvas.style.display="block";
+hud.style.display="block";
+loop();
+}
+
+/* MAP */
+function map(){
+let g=ctx.createLinearGradient(0,0,0,canvas.height);
+g.addColorStop(0,"#184d18");g.addColorStop(1,"#0a260a");
+ctx.fillStyle=g;ctx.fillRect(0,0,canvas.width,canvas.height);
+}
+
+/* PLAYER */
+function skunk(){
+ctx.fillStyle="black";
+ctx.beginPath();ctx.ellipse(player.x,player.y,26,18,0,0,Math.PI*2);ctx.fill();
+ctx.fillStyle="white";
+ctx.fillRect(player.x+6,player.y-16,8,30);
+}
+
+/* ENEMY */
+function spawn(){
+enemies.push({x:Math.random()*canvas.width,y:Math.random()*canvas.height,hp:3+level,flash:0});
+}
+for(let i=0;i<5;i++)spawn();
+
+function enemy(e){
+ctx.fillStyle=e.flash?"#fff":"purple";
+ctx.beginPath();ctx.arc(e.x,e.y,16,Math.PI,0);ctx.fill();
+ctx.fillStyle="lime";ctx.fillRect(e.x-5,e.y,10,16);
+}
+
+/* SHOOT */
+function shoot(){
+const now=Date.now();
+if(now-lastShot<300)return; // cooldown
+lastShot=now;
+shots.push({x:player.x,y:player.y,vx:player.dirX*6,vy:player.dirY*6,life:25});
+}
+
+/* UPDATE */
+function update(){
+player.x+=player.dx*player.speed;
+player.y+=player.dy*player.speed;
+
+shots.forEach(s=>{s.x+=s.vx;s.y+=s.vy;s.life--;});
+
+enemies.forEach(e=>{
+let dx=player.x-e.x,dy=player.y-e.y,d=Math.hypot(dx,dy);
+e.x+=dx/d*0.25;e.y+=dy/d*0.25;
+if(d<24)player.hp-=0.08;
+});
+
+shots.forEach(s=>{
+enemies.forEach(e=>{
+if(Math.hypot(s.x-e.x,s.y-e.y)<18){
+e.hp--;e.flash=5;s.life=0;
+if(e.hp<=0){
+player.xp+=20;
+if(player.xp>=100){player.xp=0;level++;lvl.textContent=level;}
+spawn();e.dead=true;
+}
+}
+});
+});
+
+enemies.forEach(e=>{if(e.flash>0)e.flash--;});
+
+for(let i=shots.length-1;i>=0;i--)if(shots[i].life<=0)shots.splice(i,1);
+for(let i=enemies.length-1;i>=0;i--)if(enemies[i].dead)enemies.splice(i,1);
+
+hp.style.width=Math.max(player.hp,0)+"%";
+xp.style.width=player.xp+"%";
+}
+
+/* LOOP */
+function loop(){
+map();
+update();
+skunk();
+enemies.forEach(enemy);
+ctx.fillStyle="rgba(0,255,0,.7)";
+shots.forEach(s=>{ctx.beginPath();ctx.arc(s.x,s.y,6,0,Math.PI*2);ctx.fill();});
+requestAnimationFrame(loop);
+}
+
+/* JOYSTICKS */
+function joy(j,cb){
+const k=j.querySelector(".knob");
+j.ontouchmove=e=>{
+let r=j.getBoundingClientRect(),t=e.touches[0];
+let x=t.clientX-r.left-55,y=t.clientY-r.top-55,d=Math.hypot(x,y);
+if(d>40){x*=40/d;y*=40/d;}
+k.style.transform=`translate(${x}px,${y}px)`;cb(x/40,y/40);
+}
+j.ontouchend=()=>{k.style.transform="translate(0,0)";cb(0,0);}
+}
+
+joy(move,(x,y)=>{player.dx=x;player.dy=y;if(Math.abs(x)+Math.abs(y)>0.2){player.dirX=x;player.dirY=y;}});
+joy(attack,(x,y)=>{if(Math.abs(x)+Math.abs(y)>0.5){player.dirX=x;player.dirY=y;shoot();}});
+</script>
+</body>
+</html>
